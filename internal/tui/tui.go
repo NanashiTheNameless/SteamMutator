@@ -34,14 +34,12 @@ type action struct {
 	title       string
 	description string
 	confirm     string // asked before running, if set
-	applies     bool   // whether this runs the enabled scripts
 	run         func(mods.Streams) error
 }
 
 type actionDone struct {
-	title   string
-	applies bool
-	err     error
+	title string
+	err   error
 }
 
 type model struct {
@@ -64,7 +62,6 @@ type model struct {
 	confirmed bool    // whether the dialog has its confirming button selected
 	question  *question
 	leaving   bool   // whether to quit after the running action
-	applied   bool   // whether scripts ran since the last change
 	keyring   bool   // whether the user was asked about the keyring
 	viewing   string // name of the script in the viewer
 	viewport  viewport.Model
@@ -139,6 +136,10 @@ func (m model) actions() []action {
 	if !m.mods.IsLive() {
 		return list
 	}
+	update := "This downloads several GB and installs SteamOS next to the running system. The result is used after the next restart. "
+	if !m.hook {
+		update += "It also enables the update hook, since scripts do not run without it. "
+	}
 	return append(list,
 		action{
 			icon:        "◌",
@@ -150,8 +151,7 @@ func (m model) actions() []action {
 			icon:        "⇩",
 			title:       "Update and apply now",
 			description: "Download and install the latest SteamOS, even if you already have it, and run all enabled scripts on it.",
-			applies:     true,
-			confirm:     "This downloads several GB and installs SteamOS next to the running system. The result is used after the next restart. Continue?",
+			confirm:     update + "Continue?",
 			run:         m.mods.Apply,
 		},
 		action{
@@ -159,7 +159,6 @@ func (m model) actions() []action {
 			title:       applyNowTitle,
 			description: "Run all enabled scripts on the running system. Faster, but there is no previous version to go back to.",
 			confirm:     "This modifies the running system. If a script breaks something, there is no previous version to go back to. Continue?",
-			applies:     true,
 			run:         m.mods.ApplyInPlace,
 		},
 		action{
@@ -201,7 +200,6 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.fail(fmt.Errorf("%s: %w", msg.title, msg.err))
 		} else {
 			m.succeed(msg.title + ": done")
-			m.applied = m.applied || msg.applies
 		}
 		m.reload()
 		if m.leaving {
@@ -369,7 +367,6 @@ func (m model) activate() (tea.Model, tea.Cmd) {
 	default:
 		return m, nil
 	}
-	m.applied = m.applied && err != nil
 	if err != nil {
 		m.fail(err)
 	} else if enabled {
@@ -438,7 +435,7 @@ func (m model) View() tea.View {
 // visible and prompts work.
 func start(a action) tea.Cmd {
 	return tea.Exec(&execAction{action: a}, func(err error) tea.Msg {
-		return actionDone{title: a.title, applies: a.applies, err: err}
+		return actionDone{title: a.title, err: err}
 	})
 }
 

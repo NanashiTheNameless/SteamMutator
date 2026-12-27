@@ -4,8 +4,6 @@ import (
 	"fmt"
 
 	tea "charm.land/bubbletea/v2"
-
-	"github.com/NanashiTheNameless/SteamMutator/internal/mods"
 )
 
 // question lets the user pick one of several choices.
@@ -18,13 +16,14 @@ type question struct {
 type choice struct {
 	label, description string
 	action             *action // runs before quitting, if set
+	settles            bool    // do not ask again until something changes
 	back               bool    // return to the interface instead of quitting
 }
 
 var goBack = choice{label: "Go back", description: "Return without quitting.", back: true}
 
 // quit leaves the interface, but first offers to repair the keyring and to apply
-// the enabled scripts if that is still to be done.
+// the enabled scripts, unless the user already decided and changed nothing since.
 func (m model) quit() (tea.Model, tea.Cmd) {
 	enabled, _ := m.counts()
 	switch {
@@ -32,7 +31,7 @@ func (m model) quit() (tea.Model, tea.Cmd) {
 	case !m.keyring && !m.mods.HasKeyring():
 		m.question = m.keyringQuestion()
 		return m, nil
-	case enabled > 0 && !m.applied:
+	case enabled > 0 && !m.mods.Settled():
 		m.question = m.applyQuestion(enabled)
 		return m, nil
 	}
@@ -58,11 +57,11 @@ func (m model) keyringQuestion() *question {
 func (m model) applyQuestion(enabled int) *question {
 	now := "Run them on the running system. If a script breaks something, there is no previous version to go back to."
 	update := "Download several GB, install SteamOS next to the running system and run them there. Restart afterwards."
-	later := choice{label: "Wait for the next SteamOS update", description: "Quit. They run on the next update."}
+	later := choice{label: "Wait for the next SteamOS update", description: "Quit. They run on the next update.", settles: true}
 	if !m.hook {
 		now += " Lost on the next update, since the update hook is off."
 		update += " Turns on the update hook."
-		later = choice{label: "Quit without applying", description: "Nothing happens, since the update hook is off."}
+		later = choice{label: "Quit without applying", description: "Nothing happens, since the update hook is off.", settles: true}
 	}
 	return &question{
 		title: "How do you want to apply your scripts?",
@@ -71,20 +70,12 @@ func (m model) applyQuestion(enabled int) *question {
 			{
 				label:       applyNowTitle,
 				description: now,
-				action:      &action{title: applyNowTitle, applies: true, run: m.mods.ApplyInPlace},
+				action:      &action{title: applyNowTitle, run: m.mods.ApplyInPlace},
 			},
 			{
 				label:       "Update SteamOS and apply",
 				description: update,
-				action: &action{title: "Update and apply now", applies: true, run: func(s mods.Streams) error {
-					if !m.hook {
-						// scripts would not run otherwise
-						if err := m.setHook(true); err != nil {
-							return err
-						}
-					}
-					return m.mods.Apply(s)
-				}},
+				action:      &action{title: "Update and apply now", run: m.mods.Apply},
 			},
 			later,
 			goBack,
@@ -126,6 +117,11 @@ func (m model) choose(c choice) (tea.Model, tea.Cmd) {
 		m.keyring = true
 		m.leaving = true
 		return m, start(*c.action)
+	case c.settles:
+		if err := m.mods.Settle(); err != nil {
+			m.fail(err)
+			return m, nil
+		}
 	case asking:
 		m.keyring = true
 		return m.quit()

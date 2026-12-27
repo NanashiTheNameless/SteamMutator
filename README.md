@@ -116,8 +116,8 @@ steammutator
 4. **Status**: Check for problems, for example scripts that would make an update
    fail.
 
-When you quit with scripts enabled, you are asked how to apply them, unless you
-already did. If the pacman keyring is missing, you are asked whether to repair it.
+When you quit with scripts enabled, you are asked how to apply them, and only
+again after you changed scripts or settings. If the pacman keyring is missing, you are asked whether to repair it.
 
 ### Ways to apply scripts
 
@@ -152,7 +152,8 @@ steammutator hook off
 steammutator dry-run
 steammutator dry-run --now
 
-# Force a SteamOS update to apply scripts, restart afterwards
+# Force a SteamOS update to apply scripts, restart afterwards. This also enables
+# the update hook if it is off
 steammutator apply
 
 # Apply scripts to the running system instead, without an update

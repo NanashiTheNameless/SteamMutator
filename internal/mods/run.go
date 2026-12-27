@@ -1,6 +1,7 @@
 package mods
 
 import (
+	"fmt"
 	"io"
 	"os/exec"
 
@@ -32,8 +33,22 @@ func (m Manager) DryRun(s Streams) error {
 	return s.run(m.HookScript(), "--dry-run")
 }
 
-// Apply forces a SteamOS update, which runs all enabled scripts.
+// Apply forces a SteamOS update, which runs all enabled scripts. It enables the
+// hook if necessary, since they would not run otherwise.
 func (m Manager) Apply(s Streams) error {
+	enabled, err := m.HookEnabled()
+	if err != nil {
+		return err
+	}
+	if !enabled {
+		fmt.Fprintln(s.Err, "Enabling the update hook, scripts do not run without it.")
+		if err := m.SetHook(true); err != nil {
+			return err
+		}
+		if err := m.RestartRauc(); err != nil {
+			return fmt.Errorf("restarting RAUC: %w", err)
+		}
+	}
 	return s.run("/usr/sbin/steamos-atomupd-client",
 		"--manifest", "/etc/steamos-atomupd/manifest.json", "-d")
 }

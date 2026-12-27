@@ -514,6 +514,21 @@ set_readonly() {
     esac
 }
 
+# Identifies the current scripts and settings. The interface calculates the same in
+# internal/mods/settled.go to find out whether they changed.
+fingerprint() {
+    {
+        find @sysconfsubdir@ -mindepth 1 -maxdepth 1 -name '*.sh' \( -type f -or -type l \) -print0 |
+            LC_ALL=C sort -z |
+            while IFS= read -r -d $'\0' file
+            do
+                echo "${file##*/}"
+                cat "$file"
+            done
+        cat @sysconfdir@/default/@PACKAGE@ 2>/dev/null || true
+    } | sha256sum | cut -d' ' -f1
+}
+
 ##############################################################################
 
 # if there is a default variables file, read it to make values available to user
@@ -538,6 +553,14 @@ done < <(
 )
 
 ###
+
+# The interface does not ask how to apply scripts until something changes again.
+# This also gets copied to the updated system below.
+if [ "$DRY_RUN" -eq 0 ]
+then
+    fingerprint >@sysconfsubdir@/.settled ||
+        echo "WARNING: Could not remember that the scripts were applied." >&2
+fi
 
 if [ "$IN_PLACE" -ne 0 ]
 then
