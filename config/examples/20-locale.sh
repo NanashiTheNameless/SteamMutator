@@ -1,19 +1,21 @@
 #!/bin/bash
 
 #
-# Copy over locale files, useful for Desktop mode since quite a few apps depend
-# on this to be set properly (time display, currencies, even displayed language
-# on websites).
-#
-# To set up system locale:
-#
-# 1. Uncomment the locale you want in /etc/locale.gen.
-# 2. Reinstall glibc to restore the locale-gen command. (Or if already done so
-#    run locale-gen.)
-# 3. Use `localectl set-locale LANG=<yourlocale> …` to set the system locale
-#    variables.
-#
+# Description: Copy your locale settings to the updated system. This is useful
+#   in Desktop mode, since quite a few apps depend on them for the time
+#   format, currencies, and even the language of websites.
+# Category: System
+# Requires: 00-pacman.sh
+# Conflicts: none
+# Network: yes
+# Tested: SteamOS 3.8.14
+# Notes:
+#   - To set up the system locale, first uncomment the one you want in
+#     /etc/locale.gen. Then reinstall glibc to restore the locale-gen command,
+#     or run locale-gen if you have already done so. Finally, set the
+#     variables with: localectl set-locale LANG=<yourlocale>
 # Author: Carl Kittelberger <icedream@icedream.pw>
+# Modified by: NamelessNanashi <https://github.com/NanashiTheNameless/SteamMutator>
 #
 
 # Copy locale.gen from current install
@@ -30,5 +32,5 @@ run --write tee /etc/locale.gen </etc/locale.gen >/dev/null
 # Copy over locale configuration from current install
 run --write localectl set-locale $(cat /etc/locale.conf)
 
-# Or fixate locales independently from current configuraiton like this:
+# Or fixate locales independently from current configuration like this:
 #run --write localectl set-locale LANG=de_DE.UTF-8 LC_MESSAGES=en_US.UTF-8

@@ -1,0 +1,4 @@
+## Keeps the configuration of @PACKAGE@ on SteamOS updates, even while its update
+## hook is disabled.
+@sysconfdir@/@PACKAGE@/**
+@sysconfdir@/default/@PACKAGE@

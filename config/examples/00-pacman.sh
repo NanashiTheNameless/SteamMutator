@@ -1,18 +1,31 @@
 #!/bin/bash
 
 #
-# Preparation for Pacman commands to work properly.
-#
-# Has to be run before any other script that runs pacman or yay commands.
-# You most likely want this.
-#
+# Description: Set up pacman so that it can install packages on the updated
+#   system.
+# Category: System
+# Requires: none
+# Conflicts: none
+# Network: yes
+# Tested: SteamOS 3.8.14
+# Notes:
+#   - You most likely want this, since every script that installs packages
+#     needs it.
+#   - It also corrects the names of package repositories and reinstalls
+#     fakeroot, which makepkg needs.
 # Author: Carl Kittelberger <icedream@icedream.pw>
+# Modified by: NamelessNanashi <https://github.com/NanashiTheNameless/SteamMutator>
 #
 
 # Preinitialize some files from factory for pacman commands to work
-run systemd-tmpfiles --create --boot -E \
-    /usr/lib/tmpfiles.d/var.conf \
-    /usr/lib/tmpfiles.d/steamos.conf
+# The running system already did this when it started, and it is only safe to do
+# at that point.
+if [ "$IN_PLACE" -eq 0 ]
+then
+    run systemd-tmpfiles --create --boot -E \
+        /usr/lib/tmpfiles.d/var.conf \
+        /usr/lib/tmpfiles.d/steamos.conf
+fi
 
 # Initialize pacman keyring
 run --write pacman-key --init

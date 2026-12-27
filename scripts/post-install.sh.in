@@ -6,6 +6,7 @@
 # rauc post-install hook script.
 #
 # Author: Carl Kittelberger <icedream@icedream.pw>
+# Modified by: NamelessNanashi <https://github.com/NanashiTheNameless/SteamMutator>
 #
 
 set -e
@@ -13,8 +14,22 @@ set -u
 
 ###
 
-STEAMOS_POSTINSTALL=/usr/lib/rauc/post-install.sh
+HOOK_PATH=@libsubdir@/post-install.sh
+
+# Whatever hook was configured before ours is kept as a comment right above our
+# entry. Call that one instead of the stock hook to stay compatible with other
+# software that hooks into rauc.
+STEAMOS_POSTINSTALL="$(
+    sed -n '/^#post-install=/{s///;h};\,^post-install='"$HOOK_PATH"'$,{g;p;q}' \
+        @sysconfdir@/rauc/system.conf 2>/dev/null || true
+)"
+if [ "$STEAMOS_POSTINSTALL" = "$HOOK_PATH" ] || [ ! -x "$STEAMOS_POSTINSTALL" ]
+then
+    STEAMOS_POSTINSTALL=/usr/lib/rauc/post-install.sh
+fi
 DRY_RUN=0
+# Set to 1 when scripts modify the running system instead of an updated one.
+IN_PLACE=0
 
 # NOTE - see https://rauc.readthedocs.io/en/v1.6/reference.html#custom-handlers-interface for additional predefined variables
 
@@ -61,8 +76,12 @@ do
     d|dry-run)
         DRY_RUN=1
         ;;
+    i|in-place)
+        IN_PLACE=1
+        STEAMOS_POSTINSTALL=
+        ;;
     h|help)
-        echo "usage: $0 [--dry-run | -d] [--help | -h] [--skip-original-postinstall | -s]" >&2
+        echo "usage: $0 [--dry-run | -d] [--in-place | -i] [--help | -h] [--skip-original-postinstall | -s]" >&2
         exit
         ;;
     esac
@@ -88,6 +107,12 @@ fi
 ###
 
 SYMLINKS_DIR=/dev/disk/by-partsets
+
+if [ "$IN_PLACE" -ne 0 ] && [ "$EUID" -ne 0 ]
+then
+    echo "ERROR: Modifying the running system needs root permissions." >&2
+    exit 1
+fi
 
 # [ -e /usr/lib/steamos/steamos-partitions-lib ] && \
 #     . /usr/lib/steamos/steamos-partitions-lib  || \
@@ -128,6 +153,18 @@ case "${BOOTED_SLOT}" in
         ;;
 esac
 
+if [ "$IN_PLACE" -ne 0 ]
+then
+    if [ -z "$BOOTED_SLOT" ]
+    then
+        echo "ERROR: Not running from an installed SteamOS, can not modify it in place." >&2
+        exit 1
+    fi
+    # There is no other system involved, so both names mean the running one.
+    PRESERVED_SLOT="$BOOTED_SLOT"
+    UPDATED_SLOT="$BOOTED_SLOT"
+fi
+
 ROOT_DEVICE_SELF=$(realpath $SYMLINKS_DIR/$PRESERVED_SLOT/rootfs)
 ROOT_DEVICE_OTHER=$(realpath $SYMLINKS_DIR/$UPDATED_SLOT/rootfs)
 
@@ -145,6 +182,8 @@ find_mount() {
 # - Pass --slot=self to run a command on 'self' partset instead of the default 'other'. You can also pass A or B directly.
 # - Pass --write to remove immutability temporarily to run the given command.
 #
+# With --in-place, commands run directly on the running system instead.
+#
 # Syntax:
 #   [--slot | -s self]
 #   [--write | -w]
@@ -158,6 +197,7 @@ run() {
     local mountpath
     local shellpref
     local onexit
+    local run_id
     device=
     slot=other
     write=0
@@ -214,16 +254,7 @@ run() {
         esac
     done
 
-    if [ "${NO_PRINT_COMMAND:-0}" -eq 0 ]; then
-        if [ "$DRY_RUN" -ne 0 ] && [ "$slot" = "$UPDATED_SLOT" ]
-        then
-            echo "* Would run on slot $slot, skipping due to --dry-run:" "$@" >&2
-            return
-        else
-            echo "* Running on slot $slot:" "$@" >&2
-        fi
-    fi
-
+    # resolve the slot first, the dry run check below depends on the actual name
     case "$slot" in
     other)
         slot="$UPDATED_SLOT"
@@ -233,40 +264,72 @@ run() {
         slot="$PRESERVED_SLOT"
         device="$ROOT_DEVICE_SELF"
         ;;
+    "$UPDATED_SLOT")
+        device="$ROOT_DEVICE_OTHER"
+        ;;
+    "$PRESERVED_SLOT")
+        device="$ROOT_DEVICE_SELF"
+        ;;
+    *)
+        echo "ERROR: Unknown slot $slot passed to run command." >&2
+        exit 1
+        ;;
     esac
+
+    if [ "$DRY_RUN" -ne 0 ] && { [ "$slot" = "$UPDATED_SLOT" ] || [ "$write" -ne 0 ]; }
+    then
+        if [ "${NO_PRINT_COMMAND:-0}" -eq 0 ]; then
+            echo "* Would run on slot $slot, skipping due to --dry-run:" "$@" >&2
+        fi
+        return
+    fi
+    if [ "${NO_PRINT_COMMAND:-0}" -eq 0 ]; then
+        echo "* Running on slot $slot:" "$@" >&2
+    fi
+
+    if [ "$IN_PLACE" -ne 0 ]
+    then
+        run_in_place "$write" "$@"
+        return
+    fi
 
     shellpref=''
     onexit=''
 
-    # TODO - get actual subprocess killing working
-    # shellpref='
-    # ___kill_all_subprocesses() {
-    #     pids=();
-    #     for pid in $(ps -s $$ -o pid=);
-    #     do
-    #         if [ $pid -eq $$ ];
-    #         then
-    #             continue;
-    #         fi;
-    #         pids+=($pid);
-    #     done;
-    #     kill "${pids[@]}";
-    #     for i in $(seq 0 10); do
-    #         if kill -0 "${pids[@]}" 2>/dev/null >/dev/null;
-    #         then
-    #             sleep 1;
-    #             continue;
-    #         fi;
-    #         break;
-    #     done;
-    #     if kill -0 "${pids[@]}" 2>/dev/null >/dev/null;
-    #     then
-    #         kill -9 "${pids[@]}" 2>/dev/null >/dev/null;
-    #     fi;
-    # };'
-    # NOTE - for now we are just working around gpg-agent holding /dev
-    # shellpref+='___kill_all_subprocesses() { while killall -0 gpg-agent >/dev/null 2>/dev/null; do killall gpg-agent; sleep 0.25; done; };'
-    onexit+='while killall -0 gpg-agent >/dev/null 2>/dev/null; do killall gpg-agent; sleep 0.25; done;'
+    # Anything the command leaves running in the background, like gpg-agent, would
+    # keep the chroot busy. That is every process in the chroot which either
+    # inherited our ID, or lost it (sudo cleans up the environment) and is not a
+    # child of anything else in there. Processes of other concurrent run commands,
+    # for example in a pipe, carry a different ID.
+    run_id="$$-$RANDOM$RANDOM"
+    shellpref+='
+    ___stop_leftovers() {
+        local signal dir pid found environ stat own_start;
+        if [ ! -e /proc/1/root ] || [ /proc/1/root -ef / ]; then return; fi;
+        stat="$(<"/proc/$$/stat")"; read -ra stat <<<"${stat##*) }"; own_start="${stat[19]}";
+        for signal in TERM KILL; do
+            for _ in {1..20}; do
+                found=0;
+                for dir in /proc/[0-9]*; do
+                    pid="${dir#/proc/}";
+                    if [ "$pid" = "$$" ] || [ ! "$dir/root" -ef / ]; then continue; fi;
+                    { mapfile -d "" -t environ <"$dir/environ"; stat="$(<"$dir/stat")"; } 2>/dev/null || continue;
+                    read -ra stat <<<"${stat##*) }";
+                    if [ "${stat[0]}" = Z ]; then continue; fi;
+                    case " ${environ[*]} " in
+                    *" STEAM_MUTATOR_RUN_ID=$STEAM_MUTATOR_RUN_ID "*) ;;
+                    *" STEAM_MUTATOR_RUN_ID="*) continue ;;
+                    *) if [ "${stat[19]}" -lt "$own_start" ] || [ "/proc/${stat[1]}/root" -ef / ]; then continue; fi ;;
+                    esac;
+                    found=1;
+                    kill -"$signal" "$pid" 2>/dev/null;
+                done;
+                if [ "$found" -eq 0 ]; then return; fi;
+                sleep 0.25;
+            done;
+        done;
+    };'
+    onexit+='___stop_leftovers;'
 
     if [ "$write" -ne 0 ]
     then
@@ -318,7 +381,7 @@ run() {
     # Wrap command with our prefix script
     if [ -n "$shellpref" ]
     then
-        set bash -c "$shellpref"' "$@"' -- "$@"
+        set -- env "STEAM_MUTATOR_RUN_ID=$run_id" bash -c "$shellpref"' "$@"' -- "$@"
     fi
 
     mountpath="$(find_mount "$device" || true)"
@@ -336,6 +399,119 @@ run() {
         # Chroot into old SteamOS copy
         steamos-chroot --partset "$slot" -- "$@"
     fi
+}
+
+# Runs a command on the running system. This neither hides shared directories nor
+# stops background processes, since running programs depend on both.
+#
+# Syntax:
+#   write (0 or 1)
+#   command args...
+run_in_place() {
+    local write=$1
+    local arg
+    shift 1
+
+    # Scripts copy files between systems with: run --write tee FILE <FILE
+    # Here both are the same file, which tee would empty before reading it.
+    if [ "${1:-}" = tee ]
+    then
+        for arg in "${@:2}"
+        do
+            if [ /dev/stdin -ef "$arg" ]
+            then
+                echo "* Already in place: $arg" >&2
+                return
+            fi
+        done
+    fi
+
+    if [ "$write" -eq 0 ]
+    then
+        "$@"
+        return
+    fi
+    # shellcheck disable=SC2016 # expanded by the inner shell
+    bash -c '
+        case "$(steamos-readonly status 2>/dev/null)" in
+        enabled*)
+            trap "steamos-readonly enable" EXIT
+            steamos-readonly disable || exit 1
+            ;;
+        esac
+        "$@"
+    ' -- "$@"
+}
+
+# Copies files or directories from the current to the updated system, keeping
+# paths, ownership and permissions. With --in-place they already are where they
+# belong, so this only checks that they exist.
+#
+# Syntax:
+#   absolute paths...
+copy() {
+    local path
+    local paths
+    paths=()
+    for path in "$@"
+    do
+        if [[ "$path" != /?* ]]
+        then
+            echo "ERROR: copy needs absolute paths, got: $path" >&2
+            exit 1
+        fi
+        if [ ! -e "$path" ] && [ ! -L "$path" ]
+        then
+            echo "ERROR: Can not copy missing path: $path" >&2
+            exit 1
+        fi
+        paths+=(".$path")
+    done
+    if [ "${#paths[@]}" -eq 0 ]
+    then
+        echo "ERROR: No paths passed to copy command." >&2
+        exit 1
+    fi
+
+    if [ "$DRY_RUN" -ne 0 ]
+    then
+        echo "* Would copy, skipping due to --dry-run:" "$@" >&2
+        return
+    fi
+    if [ "$IN_PLACE" -ne 0 ]
+    then
+        echo "* Already in place:" "$@" >&2
+        return
+    fi
+    (
+        set -o pipefail
+        tar -c -C / "${paths[@]}" | run --write tar -x -v -C /
+    )
+}
+
+# Permanently enables or disables immutability of the updated system. To only
+# lift it for a single command use `run --write` instead.
+#
+# Syntax:
+#   enable | disable
+set_readonly() {
+    if [ "$IN_PLACE" -ne 0 ] && [[ "${1:-}" =~ ^(enable|disable)$ ]]
+    then
+        run steamos-readonly "$1"
+        return
+    fi
+    case "${1:-}" in
+    enable)
+        run btrfs property set / ro true
+        ;;
+    disable)
+        run sh -c 'mount -o remount,rw / && btrfs property set / ro false'
+        ;;
+    *)
+        echo "ERROR: set_readonly needs either enable or disable." >&2
+        exit 1
+        ;;
+    esac
 }
 
 ##############################################################################
@@ -363,13 +539,24 @@ done < <(
 
 ###
 
+if [ "$IN_PLACE" -ne 0 ]
+then
+    # the toolkit is already installed here, and the hook is up to the user
+    echo "Finished running user scripts on the running system." >&2
+    exit
+fi
+
 # Configure our post-install hook in rauc
 echo "Installing" @PACKAGE@ "and user scripts…" >&2
-run --write sed -i 's,post-install=\(.\+\),#post-install=\1\npost-install='"${BASH_SOURCE[0]}"',g' /etc/rauc/system.conf
-tar -c -C / \
-    "${BASH_SOURCE[0]}" \
-    @datasubdir@ \
-    @libsubdir@ \
-    @sysconfsubdir@ \
-    |\
-run --write tar -x -v -C /
+# skip if already configured, otherwise repeated runs would pile up entries
+run --write sed -i '\,^post-install='"$HOOK_PATH"'$,!s,^post-install=\(.\+\),#post-install=\1\npost-install='"$HOOK_PATH"',' /etc/rauc/system.conf
+
+transfer_paths=(@libsubdir@ @datasubdir@ @sysconfsubdir@)
+for path in @bindir@/steammutator @sysconfdir@/default/@PACKAGE@ @sysconfdir@/atomic-update.conf.d/@PACKAGE@.conf
+do
+    if [ -e "$path" ]
+    then
+        transfer_paths+=("$path")
+    fi
+done
+copy "${transfer_paths[@]}"

@@ -4,5 +4,5 @@ type SteamOSReadonlyCommand string
 
 const (
 	ReadonlyDisable SteamOSReadonlyCommand = "disable"
-	ReadonlyEnable                         = "enable"
+	ReadonlyEnable  SteamOSReadonlyCommand = "enable"
 )

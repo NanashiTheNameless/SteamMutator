@@ -1,9 +1,15 @@
 #!/bin/bash
 
 #
-# This simply install Golang.
-#
+# Description: Install the Go programming language.
+# Category: Development
+# Homepage: https://go.dev
+# Requires: 00-pacman.sh
+# Conflicts: none
+# Network: yes
+# Tested: SteamOS 3.8.14
 # Author: Carl Kittelberger <icedream@icedream.pw>
+# Modified by: NamelessNanashi <https://github.com/NanashiTheNameless/SteamMutator>
 #
 
 # Install go package

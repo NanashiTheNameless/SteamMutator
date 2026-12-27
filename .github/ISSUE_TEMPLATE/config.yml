@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/NanashiTheNameless/SteamMutator/security/advisories/new
+    about: Report vulnerabilities privately, not in public issues.
+  - name: Official version by icedream
+    url: https://github.com/icedream/steamos-permanent-mods
+    about: This is an unofficial fork. Do not report problems with it to the original developer.
+  - name: Problems with SteamOS itself
+    url: https://github.com/ValveSoftware/SteamOS/issues
+    about: Report problems that also happen without Steam Mutator to Valve.

@@ -1,12 +1,16 @@
 # SteamOS permanent modification scripts directory
 
+This belongs to [Steam Mutator](https://github.com/NanashiTheNameless/SteamMutator),
+the Unofficial NamelessNanashi Fork. The original developer does not support it.
+Report problems at <https://github.com/NanashiTheNameless/SteamMutator/issues>.
+
 This directory is scanned by @PACKAGE@ to modify your SteamOS copy on
 each update. Scanning does not happen recursively, and all scripts must end with
 `.sh`.
 
 All scripts are executed in alphabetical order. For example, we ship some
-scripts by default that are prefixed with `00-` which will be run first, then
-`10-` will be run next, `20-` after that etc.
+scripts by default that are prefixed with `00-`, which run first, then `10-` is
+next, `20-` after that, and so on.
 
 The shipped scripts include comments explaining what they do and why they do the
 things they do. Please strongly consider reading these comments.
@@ -16,16 +20,75 @@ attempt at updating SteamOS. All scripts are intentionally executed with shell
 flags `-e` and `-u` set to avoid unintended breakage of your system post-reboot
 due to such mistakes.
 
-You can test your scripts by forcing an update with this command as `root` user:
+You can see what your scripts would do with this command:
 
-    /usr/sbin/steamos-atomupd-client --manifest /etc/steamos-atomupd/manifest.json
+```sh
+steammutator dry-run
+```
 
-This will trigger a download and install of the latest SteamOS stable version.
-Add `--variant=steamdeck-beta` for Beta and `-d` to see all of the update
-process output, including your scripts' output. Do consider `echo "your text
-here" >&2` in your script for debug output.
+To really test them, force an update:
+
+```sh
+steammutator apply
+```
+
+This downloads and installs the latest SteamOS version again and shows all of
+the output, including that of your scripts. Consider `echo "your text here" >&2`
+in your script for debug output.
+
+Scripts can also run on the running system, without an update:
+
+```sh
+steammutator apply --now
+```
+
+In that case the 'self' and the 'other' partset below are both the running system,
+`copy` does nothing, and `run` does not stop background processes. Check the
+variable `IN_PLACE` if your script has to behave differently. It is `1` in that
+case and otherwise `0`:
+
+```sh
+if [ "$IN_PLACE" -eq 0 ]
+then
+    run some-command
+fi
+```
 
 Feel free to study, modify and include these files to your needs!
+
+## Describing scripts
+
+Scripts can describe themselves in the comment at their beginning. The interface
+shows these fields, all of them are optional:
+
+```sh
+#!/bin/bash
+
+#
+# Description: What the script does. Long text continues
+#   on indented lines.
+# Category: Audio
+# Homepage: https://example.com
+# Requires: 00-pacman.sh
+# Conflicts: 60-other.sh
+# Settings: MY_VARIABLE
+# Network: yes
+# Tested: SteamOS 3.8.14
+# Notes:
+#   - Something to keep in mind.
+# Author: Your name
+# Modified by: Someone else
+# Credits: Everyone whose work this builds on
+#
+```
+
+- `Requires` and `Conflicts` list other scripts separated by spaces, or `none`.
+  You get a warning if a required script is not enabled, or a conflicting one is.
+  Without `Requires`, scripts that install packages need `00-pacman.sh`.
+- `Settings` lists variables that the script reads from
+  `@sysconfdir@/default/@PACKAGE@`.
+- `Network` is `yes` if the script downloads something.
+- Without `Description`, the first paragraph is used.
 
 ## Scripting reference
 
@@ -39,17 +102,34 @@ partset.
 
 You can pass flags before passing the actual command and arguments to run:
 
-- Pass --slot=self to run a command on 'self' partset instead of the default
-  'other'. You can also pass A or B directly.
-- Pass --write to remove immutability temporarily to run the given command.
+- Pass `--slot=self` to run a command on the 'self' (current) partset instead of
+  the default 'other'. You can also pass `A` or `B` directly.
+- Pass `--write` to remove immutability temporarily to run the given command.
+- Pass `--` before a command that starts with a dash.
 
 Examples:
 
-- Run lspci on current SteamOS install:
+- Run lspci on the current SteamOS install:
   `run --slot=self lspci`
-- Run pacman on other SteamOS install with readonly flag off:
+- Run pacman on the updated SteamOS install with the read-only flag off:
   `run --write pacman -S --noconfirm --needed kdeconnect`
 
+Processes that the command leaves running in the background are stopped.
+
 Note that in most situations you won't need `run --slot=self` and you can just
-run the command directly – this is really just futureproofing for use cases
-where you run this from recovery or something like that.
+run the command directly. It is meant for cases like running this from a recovery
+system.
+
+### `copy`
+
+Copies files or directories from the current to the updated system, keeping
+paths, ownership and permissions. Paths must be absolute and must exist.
+
+Example: `copy /etc/sysctl.d/90-custom.conf /usr/local/bin`
+
+### `set_readonly`
+
+Permanently enables or disables immutability of the updated system. Use
+`run --write` instead if you only need to write to it during the update.
+
+Example: `set_readonly disable`

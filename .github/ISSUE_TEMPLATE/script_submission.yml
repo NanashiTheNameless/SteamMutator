@@ -1,0 +1,52 @@
+name: Submit or request a script
+description: Share a useful script you made, or suggest one that should exist
+title: "[Script] "
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you! If you know how to use Git, a pull request is even better. See [CONTRIBUTING.md](https://github.com/NanashiTheNameless/SteamMutator/blob/HEAD/CONTRIBUTING.md) for how scripts work.
+
+        Scripts that are obfuscated, uncommented or hard to follow, or that use untrusted or unknown sources, will be rejected.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What is this?
+      options:
+        - I made this script and want to share it
+        - I would like somebody to make this script
+    validations:
+      required: true
+  - type: textarea
+    id: purpose
+    attributes:
+      label: What does it do, and who is it useful for?
+    validations:
+      required: true
+  - type: textarea
+    id: script
+    attributes:
+      label: Script
+      description: The whole script, including its descriptive fields. Leave this empty for requests.
+      render: bash
+  - type: input
+    id: tested
+    attributes:
+      label: Tested on
+      description: SteamOS version and device, if you tried it during a SteamOS update
+      placeholder: SteamOS 3.8.14, Steam Deck OLED
+  - type: input
+    id: credit
+    attributes:
+      label: Credit
+      description: How you want to be named as the author, and anyone else whose work it uses
+  - type: checkboxes
+    id: confirmation
+    attributes:
+      label: Confirmation
+      options:
+        - label: If I included a script, it is commented, easy to follow, not obfuscated, and only uses trusted, official sources.
+          required: true
+        - label: If I included a script, I am allowed to share it, and it may be included in and changed by this project.
+          required: true

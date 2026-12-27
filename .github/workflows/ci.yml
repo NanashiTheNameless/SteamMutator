@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Check formatting
+        run: test -z "$(gofmt -l . | tee /dev/stderr)"
+      - name: Check that go.mod is tidy
+        run: go mod tidy -diff
+      - run: go vet ./...
+      - run: go test -race ./...
+
+  shell:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Lint scripts
+        run: |
+          shellcheck -S warning tools/install.sh tools/package.sh tools/publish.sh tools/check-pr.sh tests/*.sh tests/vm/*.sh
+          shellcheck -s bash -S error config/examples/*.sh scripts/*.in tools/*.sh autogen.sh
+      - name: Test script scanner
+        run: tests/scan.py
+      - name: Test update hook
+        run: tests/hook.sh
+      - name: Test process cleanup
+        run: tests/chroot.sh
+
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: sudo apt-get update && sudo apt-get install -y autoconf automake
+      - run: tools/package.sh dist
+      - run: tests/install.sh dist/steammutator-*.tar.gz
+      - run: tests/update.sh
+
+  # There is a single release that always has the latest build, which installations
+  # update themselves from.
+  publish:
+    if: github.event_name == 'push' && github.ref_name == github.event.repository.default_branch
+    needs: [go, shell, package]
+    runs-on: ubuntu-latest
+    concurrency: publish
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: sudo apt-get update && sudo apt-get install -y autoconf automake
+      - run: tools/package.sh dist
+        env:
+          STEAMMUTATOR_REPO: ${{ github.repository }}
+      - run: tools/publish.sh dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

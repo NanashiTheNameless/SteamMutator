@@ -1,27 +1,36 @@
 #!/bin/bash
 
 #
-# User script for replicable system modifications, specifically for non-Deck
-# hardware.
-#
-# Run this after 00-pacman.sh (and 10-pacman-unstrip.sh) as well as any script
-# that reinstalls gamescope somehow.
-#
+# Description: Adapt SteamOS to hardware other than the Steam Deck.
+# Category: Hardware
+# Requires: 00-pacman.sh
+# Conflicts: none
+# Settings: GRUB_REMOVE_FBCON_ROTATE
+# Network: yes
+# Tested: SteamOS 3.8.14
+# Notes:
+#   - Replaces the firmware package with the generic one, removes kernel
+#     parameters meant for the Deck, and installs guest tools in virtual
+#     machines. It leaves a Steam Deck unchanged.
+#   - Has to run after any script that reinstalls gamescope.
+#   - 90-grub.sh runs later and replaces the changes to /etc/default/grub with
+#     your current settings.
 # Author: Carl Kittelberger <icedream@icedream.pw>
+# Modified by: NamelessNanashi <https://github.com/NanashiTheNameless/SteamMutator>
 #
 
 ##############################################################################
-# Variables you can set in @sysconfdir@/default/@PACKAGE@
+# Variables you can set in /etc/default/steammutator
 
 # Whether to remove the kernel command line parameter to rotate the screen
 # 0=no (default), 1=yes
-: "${GRUB_REMOVE_FBCON_ROTATE:-0}"
+: "${GRUB_REMOVE_FBCON_ROTATE:=0}"
 
 ##############################################################################
 # Variables set by PCI hardware detection code below
 
-# Whether we got the Deck's Van Gogh GPU.
-# This is important for graphics to initialize properly on boot up on anything that isn't Van Gogh GPU.
+# Whether we got the GPU of a Deck, which is Van Gogh (LCD) or Sephiroth (OLED).
+# This is important for graphics to initialize properly on boot on anything else.
 # 0=install linux-firmware, 1=keep linux-firmware-neptune
 deck_gpu=1
 
@@ -35,14 +44,14 @@ virtio_gpu=0
 vmware=0
 
 # Whether we got a Virtualbox GPU.
-# 0=do nothing, 1=install virtualbox-guest-tools
+# 0=do nothing, 1=install virtualbox-guest-utils
 virtualbox=0
 
 # This code detects hardware based on PCI IDs and sets respective variables.
 #
 # To get an overview of PCI devices line by line, use `lspci` and then add `-n` flag to get the hex values.
 #
-# For example, if we run `lspci` on the Deck we can see this:
+# For example, if we run `lspci` on the LCD Deck we can see this:
 #
 #   04:00.0 VGA compatible controller: Advanced Micro Devices, Inc. [AMD/ATI] VanGogh (rev ae)
 #
@@ -61,8 +70,8 @@ do
     case "$class:$vendor:$device" in
     0300:*)
         case "$vendor:$device" in
-        1002:163f)
-            # Deck's AMD Van Gogh GPU
+        1002:163f|1002:1435)
+            # Deck's AMD Van Gogh (LCD) or Sephiroth (OLED) GPU
             deck_gpu=1
             ;;
         15ad:0405)
@@ -89,19 +98,20 @@ do
     esac
 done < <(lspci -nmm)
 
-# For non-Decks, replace linux-firmware-jupiter with linux-firmware
-# (`yes y` confirms the conflict replacement prompt to nuke linux-firmware-jupiter)
+# For non-Decks, replace linux-firmware-neptune with linux-firmware
+# (`yes y` confirms the conflict replacement prompt to nuke linux-firmware-neptune)
 if [ "$deck_gpu" -eq 0 ]
 then
     echo "This is a non-Deck GPU, replacing linux-firmware-neptune with linux-firmware…" >&2
 
     yes y | run --write pacman -S linux-firmware
 
-    # Remove specific linux kernel parameters that SteamOS sets for the Deck hardware
+    # Remove specific Linux kernel parameters that older SteamOS versions set for
+    # the Deck hardware
     # (sed pattern \?\+ just gets rid of extra space character if one exists)
     run --write sed -i \
         -e 's,amdgpu.gttsize=8128 \?\+,,g' \
-        -e 's,sp_amd.speed_dev=1 \?\+,,g' \
+        -e 's,spi_amd.speed_dev=1 \?\+,,g' \
         /etc/default/grub \
         /etc/default/grub-legacy \
         /etc/default/grub-steamos
@@ -120,7 +130,11 @@ then
 
     # Fix Steam's Deck UI not stretching to whole resolution on external HDMI
     # NOTE - this has to be after reinstalling gamescope, otherwise this gets overwritten
-    run --write sed -i 's,"-steamos3" ,,' /usr/bin/gamescope-session
+    # Newer SteamOS versions do not have this flag anymore.
+    if run grep -qs '"-steamos3" ' /usr/bin/gamescope-session
+    then
+        run --write sed -i 's,"-steamos3" ,,' /usr/bin/gamescope-session
+    fi
 else
     echo "Skipping linux-firmware-neptune package replacement, we seem to have a Deck GPU." >&2
 fi
@@ -142,7 +156,7 @@ then
 elif [ "$virtualbox" -ne 0 ]
 then
     # Install virtualbox-guest-utils for VirtualBox
-    # TODO - this is yet untested
+    # TODO - this is untested so far
     echo "We are running in VirtualBox, installing virtualbox-guest-utils…" >&2
     run --write pacman -S --noconfirm virtualbox-guest-utils
     run --write systemctl enable vboxservice.service

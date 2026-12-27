@@ -1,12 +1,19 @@
 #!/bin/bash
 
 #
-# This simply enables SSH.
-#
-# I put the package install for openssh in just in case Valve ever removes this.
-# If the package is pre-installed, it skips installation.
-#
+# Description: Keep the SSH server enabled, so that you can connect to this
+#   device remotely.
+# Category: System
+# Requires: 00-pacman.sh
+# Conflicts: none
+# Network: yes
+# Tested: SteamOS 3.8.14
+# Notes:
+#   - Does nothing if the SSH server is disabled at the moment. To enable it,
+#     run: sudo systemctl enable --now sshd
+#   - Also installs the openssh package in case Valve ever removes it.
 # Author: Carl Kittelberger <icedream@icedream.pw>
+# Modified by: NamelessNanashi <https://github.com/NanashiTheNameless/SteamMutator>
 #
 
 if systemctl is-enabled sshd >/dev/null 2>/dev/null

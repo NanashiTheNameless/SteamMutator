@@ -2,8 +2,11 @@
 # PROJECT
 
 /VERSION
+/dist/
+__pycache__/
 
 config/README.md
+config/steammutator.conf
 scripts/post-install.sh
 
 ###
