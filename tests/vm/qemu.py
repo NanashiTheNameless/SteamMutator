@@ -149,11 +149,17 @@ class VM:
                 time.sleep(2)
         raise VMError("VM does not answer through SSH")
 
-    def wait_until_off(self, timeout):
-        try:
-            self.process.wait(timeout)
-        except subprocess.TimeoutExpired:
-            raise VMError("VM did not turn off in time") from None
+    def wait_until_off(self, timeout, tick=lambda: None):
+        """Calls tick about every second while waiting."""
+        end = time.time() + timeout
+        while True:
+            try:
+                self.process.wait(1)
+                return
+            except subprocess.TimeoutExpired:
+                if time.time() > end:
+                    raise VMError("VM did not turn off in time") from None
+                tick()
 
     def kill(self):
         if self.process and self.process.poll() is None:

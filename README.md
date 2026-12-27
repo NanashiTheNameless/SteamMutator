@@ -244,7 +244,8 @@ tools/install.sh --archive dist/*.tar.gz
 `tests/vm/vm.py` runs SteamOS with its graphical desktop in a virtual machine. It
 downloads Valve's recovery image and installs it with Valve's own script. This
 needs KVM, QEMU, OVMF, `debugfs`, `bzip2`, `ssh`, about 25 GB of disk space, and no root
-permissions.
+permissions. The download is faster if `axel` is installed,
+and unpacking if `7zz` is.
 
 ```sh
 # Download and install SteamOS, only needed once

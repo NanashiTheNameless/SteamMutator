@@ -3,6 +3,7 @@
 
 Needs KVM, qemu-system-x86_64, qemu-img, OVMF, debugfs, bzip2 and ssh, but no root
 permissions. SteamOS gets downloaded from Valve and installed by their own script.
+The download is faster if axel is installed, and unpacking if 7zz is.
 
 Author: NamelessNanashi <https://github.com/NanashiTheNameless/SteamMutator>
 """
@@ -37,6 +38,49 @@ def log(message):
     print(f"==> {message}", flush=True)
 
 
+class Progress:
+    """A status line that updates in place, or now and then without a terminal."""
+
+    def __init__(self, label):
+        self.label = label
+        self.start = time.time()
+        self.terminal = sys.stdout.isatty()
+        self.shown = 0 if self.terminal else self.start
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        if self.terminal:
+            print("\r\033[K", end="", flush=True)
+
+    def show(self, status):
+        now = time.time()
+        if now - self.shown < (0.5 if self.terminal else 30):
+            return
+        self.shown = now
+        text = f"    {self.label}: {status}, {duration(now - self.start)} elapsed"
+        if self.terminal:
+            width = shutil.get_terminal_size().columns - 1
+            print("\r\033[K" + text[:width], end="", flush=True)
+        else:
+            print(text, flush=True)
+
+    def show_part(self, done, total):
+        if not total:
+            self.show(f"{done / 1024 ** 3:.1f} GB")
+            return
+        status = f"{100 * done // total}% of {total / 1024 ** 3:.1f} GB"
+        elapsed = time.time() - self.start
+        if done and elapsed > 5:
+            status += f", about {duration(elapsed * (total - done) / done)} left"
+        self.show(status)
+
+
+def duration(seconds):
+    return f"{int(seconds) // 60}:{int(seconds) % 60:02}"
+
+
 def nvme(path, options=""):
     return ["-drive", f"if=none,id=disk,format=qcow2,file={path},discard=unmap{options}",
             "-device", "nvme,drive=disk,serial=steammutator,bootindex=1"]
@@ -44,23 +88,69 @@ def nvme(path, options=""):
 
 # Setup
 
+def fetch(url, path):
+    with urllib.request.urlopen(url) as source, open(path, "wb") as target, \
+            Progress("Downloading") as progress:
+        size = int(source.headers["Content-Length"] or 0)
+        while chunk := source.read(1024 ** 2):
+            target.write(chunk)
+            progress.show_part(target.tell(), size)
+    if size and os.path.getsize(path) != size:
+        raise VMError("Download is incomplete")
+
+
+def fetch_with_axel(url, path):
+    """Uses several connections at once and continues interrupted downloads.
+
+    Returns whether that worked, which it does not if axel is missing."""
+    if not shutil.which("axel"):
+        return False
+    state = path + ".st"
+    # axel can only continue its own downloads
+    if os.path.exists(path) and not os.path.exists(state):
+        os.unlink(path)
+    progress = "--alternate" if sys.stdout.isatty() else "--quiet"
+    if subprocess.run(["axel", progress, "--num-connections=8", f"--output={path}", url]).returncode == 0:
+        return True
+    log("axel failed, downloading without it")
+    if os.path.exists(state):
+        os.unlink(state)
+    return False
+
+
 def download():
     if os.path.exists(RECOVERY):
         return
     archive = RECOVERY + ".bz2"
     if not os.path.exists(archive):
         log("Downloading SteamOS (more than 3 GB)")
-        with urllib.request.urlopen(IMAGE_URL) as source, open(archive + ".part", "wb") as target:
-            shutil.copyfileobj(source, target, 1024 ** 2)
-            size = source.headers["Content-Length"]
-        if size and os.path.getsize(archive + ".part") != int(size):
-            raise VMError("Download is incomplete")
+        if not fetch_with_axel(IMAGE_URL, archive + ".part"):
+            fetch(IMAGE_URL, archive + ".part")
         os.rename(archive + ".part", archive)
     log("Unpacking, this takes several minutes")
-    with open(RECOVERY + ".part", "wb") as target:
-        subprocess.run(["bzip2", "-dc", archive], stdout=target, check=True)
+    unpack(archive, RECOVERY + ".part")
     os.rename(RECOVERY + ".part", RECOVERY)
     os.unlink(archive)
+
+
+def unpack(archive, path):
+    size = os.path.getsize(archive)
+    command = ["bzip2", "-dc"]
+    if shutil.which("7zz"):  # uses all processor cores
+        command = ["7zz", "x", "-tbzip2", "-si", "-so", "-bso0", "-bsp0"]
+    with open(archive, "rb") as source, open(path, "wb") as target, \
+            Progress("Unpacking") as progress, \
+            subprocess.Popen(command, stdin=source, stdout=target) as process:
+        try:
+            while process.poll() is None:
+                # shared with the process, so this is how far it has read
+                progress.show_part(os.lseek(source.fileno(), 0, os.SEEK_CUR), size)
+                time.sleep(0.5)
+        except BaseException:
+            process.kill()
+            raise
+    if process.returncode != 0:
+        raise VMError("Unpacking failed, the download may be damaged. Use clean to start over")
 
 
 def inject_provisioning():
@@ -112,17 +202,30 @@ def setup(_):
 
     partial = DISK + ".part"
     subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", partial, str(DISK_SIZE)], check=True)
-    log("Installing SteamOS")
+    log("Installing SteamOS, this takes several minutes")
+    serial = os.path.join(CACHE, "setup-serial.log")
+
+    def status():
+        with open(serial, "rb") as f:
+            output = f.read()
+        step = "starting the recovery system"
+        for marker, name in ((b"installing", "copying SteamOS"), (b"configuring", "preparing it for tests"),
+                             (b"DONE", "turning off")):
+            if b"steammutator-setup: " + marker in output:
+                step = name
+        # the total depends on the version, so there is no percentage
+        return f"{step}, {os.stat(partial).st_blocks * 512 / 1024 ** 3:.1f} GB written"
+
     recovery = ["-drive", f"if=none,id=recovery,format=raw,file={RECOVERY},snapshot=on",
                 "-device", "virtio-blk-pci,drive=recovery,bootindex=0"]
-    with VM(CACHE, "setup", recovery + nvme(partial, ",cache=unsafe")) as vm:
+    with VM(CACHE, "setup", recovery + nvme(partial, ",cache=unsafe")) as vm, \
+            Progress("Installing") as progress:
         vm.start()
         try:
-            vm.wait_until_off(1800)
+            vm.wait_until_off(1800, lambda: progress.show(status()))
         except VMError:
             vm.screenshot(os.path.join(CACHE, "setup-failed.png"))
             raise
-    serial = os.path.join(CACHE, "setup-serial.log")
     with open(serial, errors="replace") as f:
         if "steammutator-setup: DONE" not in f.read():
             raise VMError(f"Installation failed, see {serial}")
