@@ -139,6 +139,8 @@ main() {
         enable_hook=1
         if [ "$update" -eq 1 ] || [ -e "${ROOT%/}/usr/local/lib/$NAME/post-install.sh" ]; then
             enable_hook=0 # keep what the user chose
+        elif [ ! -e "${ROOT%/}/etc/rauc/system.conf" ]; then
+            enable_hook=0 # nothing to hook into
         elif grep -qs '^post-install=.*/lib/steamos-permanent-mods/post-install.sh' "${ROOT%/}/etc/rauc/system.conf"; then
             enable_hook=0
             log "The official version is active. Its scripts stop running once you enable our update hook, so this leaves it off."
