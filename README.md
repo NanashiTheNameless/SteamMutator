@@ -252,6 +252,7 @@ and unpacking if `7zz` is.
 tests/vm/vm.py setup
 
 # Open SteamOS in a window with the interface running on its desktop
+# Text can be copied and pasted between both if xclip or wl-clipboard is installed
 tests/vm/vm.py start --show
 
 # Run the automated tests

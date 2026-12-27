@@ -9,6 +9,7 @@ Author: NamelessNanashi <https://github.com/NanashiTheNameless/SteamMutator>
 """
 
 import argparse
+import contextlib
 import json
 import os
 import re
@@ -20,6 +21,7 @@ import time
 import urllib.request
 
 sys.dont_write_bytecode = True
+from clipboard import Clipboard, host_commands  # noqa: E402
 from qemu import VM, VMError  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -275,8 +277,19 @@ def start(args):
                 vm.run("systemd-run --user --collect --quiet konsole -e bash -c 'steammutator; exec bash'")
                 log("The interface is open on the desktop. To open it again, run steammutator in Konsole.")
             log("Connect from here with: " + " ".join(vm.ssh_command()))
-            log("Turn SteamOS off or press Ctrl+C to stop.")
-            vm.process.wait()
+            with share_clipboard(vm) if args.show and not args.no_clipboard else contextlib.nullcontext():
+                log("Turn SteamOS off or press Ctrl+C to stop.")
+                vm.process.wait()
+
+
+def share_clipboard(vm):
+    commands = host_commands()
+    if commands is None:
+        log("Install xclip (X11) or wl-clipboard (Wayland) to copy and paste between here and SteamOS.")
+        return contextlib.nullcontext()
+    log("Text that you copy here can be pasted in SteamOS, and the other way around. "
+        "Konsole uses Ctrl+Shift+C and Ctrl+Shift+V.")
+    return Clipboard(vm.ssh_command(), commands)
 
 
 def wait_for(vm, script, what, timeout=120):
@@ -340,15 +353,19 @@ class Test:
         self.press_until("ret", "[ -L /etc/steammutator/00-pacman.sh ]", "the script to be enabled")
         self.screenshot("3-enabled")
         self.vm.key("3")
-        self.press_until("ret", "grep -qx post-install=/usr/local/lib/steammutator/post-install.sh "
-                         "/etc/rauc/system.conf", "the hook to be enabled")
-        time.sleep(4)  # restarts RAUC and then waits for a key
-        self.vm.key("ret")
-        time.sleep(2)
+        # the installer already enabled it
+        hook = "grep -qx post-install=/usr/local/lib/steammutator/post-install.sh /etc/rauc/system.conf"
+        self.expect(hook, "the installer did not enable the hook")
+        for script, what in (f"! {hook}", "disabled"), (hook, "enabled"):
+            self.press_until("ret", script, f"the hook to be {what}")
+            time.sleep(4)  # restarts RAUC and then waits for a key
+            self.vm.key("ret")
+            time.sleep(2)
         self.vm.key("4")
         time.sleep(1)
         self.screenshot("4-status")
-        self.press_until("q", "! pgrep -x steammutator", "the interface to close")
+        # does not ask how to apply scripts, unlike q
+        self.press_until("ctrl-c", "! pgrep -x steammutator", "the interface to close")
 
     def dry_run(self):
         self.step("Dry run")
@@ -532,6 +549,8 @@ def main():
     p.add_argument("--show", action="store_true", help="open a window")
     p.add_argument("--keep", action="store_true", help="keep changes, also for later tests")
     p.add_argument("--plain", action="store_true", help="do not install the toolkit")
+    p.add_argument("--no-clipboard", action="store_true",
+                   help="do not share the clipboard, which --show does otherwise")
     p.set_defaults(run=start)
     p = commands.add_parser("test", help="run the automated tests")
     p.add_argument("--show", action="store_true", help="open a window")
