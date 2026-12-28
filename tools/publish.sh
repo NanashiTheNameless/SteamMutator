@@ -29,7 +29,7 @@ notes="Automatic build of the latest code, currently $commit.
 This is Steam Mutator, the Unofficial NamelessNanashi Fork of [icedream/steamos-permanent-mods](https://github.com/icedream/steamos-permanent-mods). The original developer does not support it. See [NanashiTheNameless/SteamMutator](https://github.com/NanashiTheNameless/SteamMutator#install) for how to install it."
 
 if ! gh release view "$tag" >/dev/null 2>&1; then
-    gh release create "$tag" --target "$commit" --title "$tag" --notes "$notes"
+    gh release create "$tag" --target "$branch" --title "$tag" --notes "$notes"
 fi
 previous="$(gh release download "$tag" -p latest -O - 2>/dev/null | sed 's/.* [ *]//' || true)"
 
@@ -47,4 +47,5 @@ gh release view "$tag" --json assets --jq '.assets[].name' | while IFS= read -r 
 done
 
 gh api --silent -X PATCH "repos/{owner}/{repo}/git/refs/tags/$tag" -f "sha=$commit" -F force=true
-gh release edit "$tag" --notes "$notes" >/dev/null
+# GitHub shows the target as the branch to count newer commits on
+gh release edit "$tag" --target "$branch" --notes "$notes" >/dev/null
