@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 )
 
 const (
@@ -18,6 +19,7 @@ const (
 
 	examplesDir  = "/usr/local/share/" + packageName + "/examples"
 	hookScript   = "/usr/local/lib/" + packageName + "/post-install.sh"
+	launcher     = "/usr/local/bin/" + packageName
 	installer    = "/usr/local/lib/" + packageName + "/install.sh"
 	configDir    = "/etc/" + packageName
 	settingsFile = "/etc/default/" + packageName
@@ -27,6 +29,23 @@ const (
 // Manager operates on an installation below Root, which is "/" outside tests.
 type Manager struct {
 	Root string
+	// Arch replaces the detected architecture in tests.
+	Arch string
+}
+
+// Architecture returns what to run scripts for, named like the output of
+// `uname -m`.
+func (m Manager) Architecture() string {
+	if m.Arch != "" {
+		return m.Arch
+	}
+	switch runtime.GOARCH {
+	case "amd64":
+		return "x86_64"
+	case "arm64":
+		return "aarch64"
+	}
+	return runtime.GOARCH
 }
 
 func (m Manager) path(p string) string {
@@ -41,6 +60,11 @@ func (m Manager) IsLive() bool {
 // HookScript returns the path of the installed RAUC post-install hook.
 func (m Manager) HookScript() string {
 	return m.path(hookScript)
+}
+
+// Launcher returns the path of the command that starts the installed version.
+func (m Manager) Launcher() string {
+	return m.path(launcher)
 }
 
 // Installer returns the path of the installed copy of the installer.

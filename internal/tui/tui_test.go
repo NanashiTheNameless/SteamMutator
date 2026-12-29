@@ -31,7 +31,7 @@ func newTestModel(t *testing.T) model {
 			t.Fatal(err)
 		}
 	}
-	return newModel(mods.Manager{Root: root}, "test")
+	return newModel(mods.Manager{Root: root, Arch: "x86_64"}, "test")
 }
 
 func press(t *testing.T, m model, keys ...string) (model, tea.Cmd) {
@@ -67,6 +67,18 @@ func TestToggleScript(t *testing.T) {
 	contains(t, m, "90-ssh.sh enabled")
 	m, _ = press(t, m, "space")
 	contains(t, m, "○──  90-ssh.sh")
+}
+
+func TestHidesUnsupportedScripts(t *testing.T) {
+	m, _ := press(t, newTestModel(t), "enter")
+	m.mods.Arch = "aarch64"
+	m, _ = press(t, m, "r")
+	contains(t, m, "━━●  00-pacman.sh ! does not support")
+	if strings.Contains(m.render(), "90-ssh.sh") {
+		t.Error("unsupported script is visible")
+	}
+	m, _ = press(t, m, "enter")
+	contains(t, m, "No script supports aarch64 yet.")
 }
 
 func TestToggleSetting(t *testing.T) {

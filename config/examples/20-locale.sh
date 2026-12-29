@@ -5,6 +5,7 @@
 #   in Desktop mode, since quite a few apps depend on them for the time
 #   format, currencies, and even the language of websites.
 # Category: System
+# Architectures: x86_64 aarch64
 # Requires: 00-pacman.sh
 # Conflicts: none
 # Network: yes

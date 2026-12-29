@@ -22,6 +22,8 @@ usage: install.sh [options]
   --update         only install the latest version without further hints
   --uninstall      restore the original update hook and remove the toolkit
   --archive FILE   install this archive instead of downloading one
+  --experimental-arm
+                   allow installing on ARM, which nobody tested on a device yet
   --root DIR       install below DIR instead of the running system
   --help           show this text
 
@@ -97,7 +99,7 @@ main() {
     ARCHIVE=
     WORK_DIR=
     RELOCK=0
-    local enable_hook=auto remove=0 update=0
+    local enable_hook=auto remove=0 update=0 arm=0
 
     while [ "$#" -gt 0 ]; do
         case "$1" in
@@ -105,6 +107,7 @@ main() {
         --no-hook) enable_hook=0 ;;
         --update) update=1 ;;
         --uninstall) remove=1 ;;
+        --experimental-arm) arm=1 ;;
         --archive) ARCHIVE="${2:?--archive needs a file}"; shift ;;
         --root) ROOT="$(realpath -e -- "${2:?--root needs a directory}")"; shift ;;
         --help|-h) usage; return ;;
@@ -114,7 +117,16 @@ main() {
     done
 
     if [ "$ROOT" = / ]; then
-        [ "$(uname -m)" = x86_64 ] || die "Only x86_64 is supported."
+        case "$(uname -m)" in
+        x86_64) ;;
+        aarch64)
+            # whoever updates or uninstalls already agreed to this
+            if [ "$arm$update$remove" = 000 ]; then
+                die "ARM support is untested and could break SteamOS. Use --experimental-arm to install anyway."
+            fi
+            ;;
+        *) die "Only x86_64 and aarch64 are supported." ;;
+        esac
         if ! grep -qs '^ID="\?steamos"\?$' /etc/os-release; then
             die "This is not SteamOS. Use --root to install somewhere else."
         fi

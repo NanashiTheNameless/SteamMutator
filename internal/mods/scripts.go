@@ -26,6 +26,9 @@ type Script struct {
 	Custom bool
 	// Broken is set if the script is a link to a missing file.
 	Broken bool
+	// Unsupported is set if the script does not work on this architecture. The
+	// hook skips it even if it is enabled.
+	Unsupported bool
 	// Missing lists the ones of Requires that are not enabled.
 	Missing []string
 	// Clashing lists enabled scripts that this one conflicts with, no matter
@@ -96,6 +99,7 @@ func (m Manager) Scripts() ([]Script, error) {
 			s.Description = "This link is broken. Updates will fail while it is enabled."
 		} else if data, err := os.ReadFile(s.Path); err == nil {
 			s.Metadata = parseMetadata(string(data))
+			s.Unsupported = !slices.Contains(s.Architectures, m.Architecture())
 			if s.Requires == nil && s.Name != pacmanScript && usesPacman(string(data)) {
 				s.Requires = []string{pacmanScript}
 			}
@@ -143,6 +147,9 @@ func (m Manager) SetEnabled(name string, enabled bool) error {
 		}
 		if s.Enabled == enabled {
 			return nil
+		}
+		if enabled && s.Unsupported {
+			return fmt.Errorf("%s does not support %s", name, m.Architecture())
 		}
 		active := filepath.Join(m.path(configDir), name)
 		switch {

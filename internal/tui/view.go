@@ -227,7 +227,11 @@ func (m model) list(width, height int) (string, []zone) {
 	}
 	rows := m.listRows()
 	if len(rows) == 0 {
-		lines = append(lines, mutedStyle.Render("Nothing here. Is the toolkit installed?"))
+		text := "Nothing here. Is the toolkit installed?"
+		if m.tab == tabScripts && m.hidden > 0 {
+			text = "No script supports " + m.mods.Architecture() + " yet."
+		}
+		lines = append(lines, mutedStyle.Render(ansi.Truncate(text, inner, "…")))
 	}
 	var zones []zone
 	first := max(0, m.cursor-visible+1)
@@ -263,6 +267,8 @@ func (m model) listRows() (rows []string) {
 			switch {
 			case s.Broken:
 				row += errStyle.Render(" ✗ broken link")
+			case s.Unsupported:
+				row += errStyle.Render(" ! does not support " + m.mods.Architecture())
 			case s.Enabled && len(s.Clashing) > 0:
 				row += errStyle.Render(" ! conflicts with " + strings.Join(s.Clashing, ", "))
 			case s.Enabled && len(s.Missing) > 0:
@@ -396,6 +402,7 @@ func metadata(s mods.Script) string {
 	for _, field := range [][2]string{
 		{"Needs", none(s.Requires)}, {"Conflicts", none(s.Conflicts)},
 		{"Category", s.Category}, {"Homepage", s.Homepage}, {"Settings", s.Settings},
+		{"Architectures", strings.Join(s.Architectures, ", ")},
 		{"Network", network}, {"Tested on", s.Tested}, {"Author", contactPattern.ReplaceAllString(s.Author, "")},
 		{"Modified by", contactPattern.ReplaceAllString(s.ModifiedBy, "")}, {"Credits", s.Credits},
 	} {

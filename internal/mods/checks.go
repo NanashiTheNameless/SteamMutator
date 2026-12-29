@@ -73,6 +73,10 @@ func (m Manager) Checks() []Check {
 			add(false, "", s.Name+" is a broken link and will make updates fail")
 			continue
 		}
+		if s.Unsupported {
+			add(false, "", s.Name+" does not support "+m.Architecture()+" and gets skipped")
+			continue
+		}
 		if out, err := exec.Command("bash", "-n", s.Path).CombinedOutput(); err != nil {
 			broken++
 			detail, _, _ := strings.Cut(strings.TrimSpace(string(out)), "\n")

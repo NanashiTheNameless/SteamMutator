@@ -5,6 +5,7 @@
 #   no Flatpak for it on Flathub.
 # Category: Apps
 # Homepage: https://kdeconnect.kde.org
+# Architectures: x86_64 aarch64
 # Requires: 00-pacman.sh
 # Conflicts: none
 # Network: yes

@@ -26,6 +26,7 @@ sed -e "s|@libsubdir@|$work/lib|g" -e "s|@datasubdir@|$work/share|g" \
 stub() { printf '#!/bin/bash\n%s\n' "$2" >"$work/bin/$1"; }
 stub steamos-bootconf 'echo A'
 stub realpath 'echo "$1"'
+stub uname 'echo "${ARCH:-x86_64}"'
 stub findmnt 'exit 1'
 stub killall 'exit 1'
 stub btrfs 'echo ro=false'
@@ -70,6 +71,19 @@ done
 run_hook
 expected="$(printf '[handlers]\n#post-install=/stock.sh\npost-install=%s' "$hook")"
 [ "$(cat "$work/other.conf")" = "$expected" ] || { cat "$work/other.conf" >&2; fail "hook entry not idempotent"; }
+
+# scripts only run on architectures they support
+printf '#!/bin/bash\n\n#\n# Description: Both.\n# Architectures: x86_64,\n#   aarch64\n# Network: no\n#\nrun both\n' >"$work/etc/mods/20-both.sh"
+printf '# Architectures: aarch64\nrun only-arm\n' >"$work/etc/mods/30-arm.sh"
+printf 'run no-field\n# Architectures: aarch64\n' >"$work/etc/mods/40-late.sh"
+run_hook
+grep -qx 'B both' "$work/log" && grep -qx 'B no-field' "$work/log" || fail "supported script skipped"
+if grep -q only-arm "$work/log"; then fail "unsupported script executed"; fi
+ARCH=aarch64 run_hook
+grep -qx 'B both' "$work/log" && grep -qx 'B only-arm' "$work/log" || fail "supported script skipped on ARM"
+if grep -qE 'no-field|change-something' "$work/log"; then fail "unsupported script executed on ARM"; fi
+grep -q 'Skipping .*/10-test.sh, it does not support aarch64' "$work/output" || fail "skipping is not reported"
+rm "$work"/etc/mods/{20-both,30-arm,40-late}.sh
 
 echo 'copy /does/not/exist' >"$work/etc/mods/10-test.sh"
 if "$hook" >"$work/output" 2>&1; then fail "copying a missing file succeeded"; fi

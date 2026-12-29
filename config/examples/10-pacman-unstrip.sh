@@ -4,6 +4,7 @@
 # Description: Restore the development files needed to compile software, for
 #   example to install AUR packages.
 # Category: Development
+# Architectures: x86_64 aarch64
 # Requires: 00-pacman.sh
 # Conflicts: none
 # Network: yes

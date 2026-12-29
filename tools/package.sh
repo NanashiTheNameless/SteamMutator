@@ -37,10 +37,13 @@ echo "$version" >"$work/src/VERSION"
         make install DESTDIR="$work/stage"
 ) >"$work/build.log" 2>&1 || { cat "$work/build.log" >&2; exit 1; }
 
-mkdir -p "$work/stage/usr/local/bin"
-CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
-    -ldflags "-s -w -X main.version=$version -X main.commit=$commit -X main.repo=$repo" \
-    -o "$work/stage/usr/local/bin/steammutator" ./cmd/steammutator
+# directories are named like the output of `uname -m`, which the launcher uses
+for arch in amd64:x86_64 arm64:aarch64; do
+    CGO_ENABLED=0 GOOS=linux GOARCH="${arch%:*}" go build -trimpath \
+        -ldflags "-s -w -X main.version=$version -X main.commit=$commit -X main.repo=$repo" \
+        -o "$work/stage/usr/local/lib/steammutator/${arch#*:}/steammutator" ./cmd/steammutator
+done
+install -D -m 755 tools/launcher.sh "$work/stage/usr/local/bin/steammutator"
 
 sed "s|STEAMMUTATOR_REPO:-[^}]*|STEAMMUTATOR_REPO:-${repo:-NanashiTheNameless/SteamMutator}|" \
     tools/install.sh >"$out/install.sh"

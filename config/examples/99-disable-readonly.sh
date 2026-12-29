@@ -4,6 +4,7 @@
 # Description: Make the root file system writable after every SteamOS update.
 #   Changes you make by hand are still lost on the next update.
 # Category: System
+# Architectures: x86_64 aarch64
 # Requires: none
 # Conflicts: none
 # Network: no

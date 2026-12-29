@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 
 	"charm.land/bubbles/v2/viewport"
@@ -51,6 +52,7 @@ type model struct {
 	scroll        int // of the details
 
 	scripts  []mods.Script
+	hidden   int // scripts for other architectures
 	settings []mods.Setting
 	checks   []mods.Check
 	hook     bool
@@ -85,6 +87,10 @@ func (m model) Init() tea.Cmd { return nil }
 func (m *model) reload() {
 	var errs [3]error
 	m.scripts, errs[0] = m.mods.Scripts()
+	// enabled ones stay visible, there would be no way to disable them otherwise
+	all := len(m.scripts)
+	m.scripts = slices.DeleteFunc(m.scripts, func(s mods.Script) bool { return s.Unsupported && !s.Enabled })
+	m.hidden = all - len(m.scripts)
 	m.settings, errs[1] = m.mods.Settings()
 	m.hook, errs[2] = m.mods.HookEnabled()
 	m.checks = m.mods.Checks()

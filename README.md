@@ -97,6 +97,17 @@ active. It does nothing to your system until you enable scripts, apart from keep
 the toolkit installed. Installing again or updating keeps your choice. To leave the
 hook off, add `-s -- --no-hook` after `bash`.
 
+### ARM
+
+The Steam Deck has an `x86_64` processor. The download also contains a build for
+`aarch64`, but **nobody tested it on an ARM device with SteamOS yet**, and it could
+break the system. That is why the installer refuses to continue there unless you add
+`-s -- --experimental-arm` after `bash`.
+
+Scripts list the architectures that they support, and all others are hidden. These
+are not available on ARM, since they are about hardware and a boot loader that the
+Steam Frame does not have: `50-alien.sh` and `90-grub.sh`.
+
 ## Usage
 
 ```sh

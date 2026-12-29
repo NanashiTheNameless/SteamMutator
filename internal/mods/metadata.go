@@ -16,6 +16,9 @@ type Metadata struct {
 	Description string
 	Category    string
 	Homepage    string
+	// Architectures lists where it works, named like the output of `uname -m`.
+	// The hook reads them as well, both have to agree.
+	Architectures []string
 	// Requires and Conflicts list other scripts. They are nil if the script
 	// does not have the field, and empty if it says "none".
 	Requires, Conflicts []string
@@ -35,18 +38,19 @@ var fieldPattern = regexp.MustCompile(`^# ?([A-Za-z]+(?: [a-z]+)?):(?: +(.*))?$`
 func parseMetadata(source string) Metadata {
 	var m Metadata
 	fields := map[string]*string{
-		"description": &m.Description,
-		"category":    &m.Category,
-		"homepage":    &m.Homepage,
-		"settings":    &m.Settings,
-		"network":     &m.Network,
-		"tested":      &m.Tested,
-		"notes":       &m.Notes,
-		"author":      &m.Author,
-		"modified by": &m.ModifiedBy,
-		"credits":     &m.Credits,
-		"requires":    new(string),
-		"conflicts":   new(string),
+		"description":   &m.Description,
+		"category":      &m.Category,
+		"homepage":      &m.Homepage,
+		"settings":      &m.Settings,
+		"network":       &m.Network,
+		"tested":        &m.Tested,
+		"notes":         &m.Notes,
+		"author":        &m.Author,
+		"modified by":   &m.ModifiedBy,
+		"credits":       &m.Credits,
+		"architectures": new(string),
+		"requires":      new(string),
+		"conflicts":     new(string),
 	}
 
 	seen := map[string]bool{}
@@ -81,6 +85,11 @@ func parseMetadata(source string) Metadata {
 	if !seen["description"] {
 		// scripts without any fields start with a description
 		m.Description = strings.Join(firstParagraph, " ")
+	}
+	m.Architectures = splitNames(*fields["architectures"])
+	if len(m.Architectures) == 0 {
+		// scripts without this were written for the Steam Deck
+		m.Architectures = []string{"x86_64"}
 	}
 	if seen["requires"] {
 		m.Requires = scriptNames(*fields["requires"])
@@ -122,12 +131,16 @@ func appendText(field *string, text string) {
 
 func scriptNames(text string) []string {
 	names := []string{}
-	for _, name := range strings.FieldsFunc(text, func(r rune) bool { return r == ' ' || r == ',' }) {
+	for _, name := range splitNames(text) {
 		if name != "none" {
 			names = append(names, name)
 		}
 	}
 	return names
+}
+
+func splitNames(text string) []string {
+	return strings.FieldsFunc(text, func(r rune) bool { return r == ' ' || r == ',' })
 }
 
 func usesPacman(source string) bool {

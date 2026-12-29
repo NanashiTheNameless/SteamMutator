@@ -3,6 +3,7 @@
 #
 # Description: Adapt SteamOS to hardware other than the Steam Deck.
 # Category: Hardware
+# Architectures: x86_64
 # Requires: 00-pacman.sh
 # Conflicts: none
 # Settings: GRUB_REMOVE_FBCON_ROTATE

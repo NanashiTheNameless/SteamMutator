@@ -529,6 +529,23 @@ fingerprint() {
     } | sha256sum | cut -d' ' -f1
 }
 
+# Prints the architectures from the comment at the beginning of a script. The
+# interface reads them in internal/mods/metadata.go, both have to agree.
+architectures() {
+    local names
+    names="$(awk '
+        { sub(/[ \t\r]+$/, "") }
+        NR == 1 && /^#!/ { next }
+        !/^#/ { if ($0 != "" || started) exit; next }
+        { started = 1 }
+        tolower($0) ~ /^# ?architectures:( |$)/ { sub(/^[^:]*:/, ""); print; field = 1; next }
+        field && /^#  / { sub(/^#/, ""); print; next }
+        { field = 0 }
+    ' <"$1")"
+    # scripts without this were written for the Steam Deck
+    echo "${names:-x86_64}" | tr -s ', \n' ' '
+}
+
 ##############################################################################
 
 # if there is a default variables file, read it to make values available to user
@@ -539,7 +556,14 @@ then
     . @sysconfdir@/default/@PACKAGE@
 fi
 
+arch="$(uname -m)"
 while IFS= read -r -d $'\0' file; do
+    supported="$(architectures "$file")"
+    if [[ " $supported " != *" $arch "* ]]
+    then
+        echo "WARNING: Skipping $file, it does not support $arch." >&2
+        continue
+    fi
     # run script in subshell to avoid one script poisoning the environment for
     # other scripts
     (

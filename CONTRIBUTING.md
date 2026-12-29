@@ -58,6 +58,7 @@ this template:
 # Description: Install Example, which does something useful.
 # Category: Apps
 # Homepage: https://example.com
+# Architectures: x86_64
 # Requires: 00-pacman.sh
 # Conflicts: none
 # Network: yes
@@ -71,8 +72,10 @@ this template:
 run --write pacman -S --noconfirm --needed example
 ```
 
-`Description`, `Category`, `Requires`, `Conflicts`, `Network` and `Author` are
-required for shipped scripts. If you change someone else's script, keep `Author` and
+`Description`, `Category`, `Architectures`, `Requires`, `Conflicts`, `Network` and
+`Author` are required for shipped scripts. Only add `aarch64` to `Architectures` if
+everything the script needs exists on ARM, and say in the pull request whether you
+tested it there. If you change someone else's script, keep `Author` and
 add yourself to `Modified by`.
 
 Keep in mind:

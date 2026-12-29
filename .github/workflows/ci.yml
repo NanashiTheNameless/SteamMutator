@@ -29,7 +29,7 @@ jobs:
       - uses: actions/checkout@v7
       - name: Lint scripts
         run: |
-          shellcheck -S warning tools/install.sh tools/package.sh tools/publish.sh tools/check-pr.sh tests/*.sh tests/vm/*.sh
+          shellcheck -S warning tools/install.sh tools/package.sh tools/launcher.sh tools/publish.sh tools/check-pr.sh tests/*.sh tests/vm/*.sh
           shellcheck -s bash -S error config/examples/*.sh scripts/*.in tools/*.sh autogen.sh
       - name: Test script scanner
         run: tests/scan.py
@@ -50,11 +50,23 @@ jobs:
       - run: tests/install.sh dist/steammutator-*.tar.gz
       - run: tests/update.sh
 
+  arm:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: sudo apt-get update && sudo apt-get install -y autoconf automake
+      - run: go test ./...
+      - run: tools/package.sh dist
+      - run: tests/install.sh dist/steammutator-*.tar.gz
+
   # There is a single release that always has the latest build, which installations
   # update themselves from.
   publish:
     if: github.event_name == 'push' && github.ref_name == github.event.repository.default_branch
-    needs: [go, shell, package]
+    needs: [go, shell, package, arm]
     runs-on: ubuntu-latest
     concurrency: publish
     permissions:

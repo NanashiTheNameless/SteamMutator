@@ -4,6 +4,7 @@
 # Description: Set up pacman so that it can install packages on the updated
 #   system.
 # Category: System
+# Architectures: x86_64 aarch64
 # Requires: none
 # Conflicts: none
 # Network: yes
@@ -30,7 +31,16 @@ fi
 # Initialize pacman keyring
 run --write pacman-key --init
 # TODO - transfer existing pacman keyring from self to other
-run --write pacman-key --populate archlinux --populate holo
+keyrings=()
+for name in archlinux holo
+do
+    # there is no holo keyring on ARM
+    if run test -e "/usr/share/pacman/keyrings/$name.gpg"
+    then
+        keyrings+=("$name")
+    fi
+done
+run --write pacman-key --populate "${keyrings[@]}"
 
 # Fix up pacman repo configurations
 steamdeck_packages_base_url="https://steamdeck-packages.steamos.cloud/archlinux-mirror"
@@ -60,11 +70,15 @@ patch_repo() {
     echo "Fixing up repository $name to $name-$version" >&2
     run sed -i 's/^\['"$name"'.*\]/['"$name"'-'"$version"']/' /etc/pacman.conf
 }
-for name in core community extra holo jupiter kde-unstable multilib testing; do
-    for suffix in "" -debug -staging -testing -testing-debug -testing-staging -testing-debug-staging; do
-        patch_repo "$name$suffix"
+# On ARM, repositories come from another server and have no version in their name
+if [ "$(uname -m)" = x86_64 ]
+then
+    for name in core community extra holo jupiter kde-unstable multilib testing; do
+        for suffix in "" -debug -staging -testing -testing-debug -testing-staging -testing-debug-staging; do
+            patch_repo "$name$suffix"
+        done
     done
-done
+fi
 
 # Reinstall fakeroot for makepkg to work
 run --write pacman -Sy --noconfirm fakeroot

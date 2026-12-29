@@ -84,7 +84,11 @@ func run(cmd string) error {
 			if s.Enabled {
 				mark = "x"
 			}
-			fmt.Printf("[%s] %-32s %s\n", mark, s.Name, s.Description)
+			note := ""
+			if s.Unsupported {
+				note = "(does not support " + m.Architecture() + ") "
+			}
+			fmt.Printf("[%s] %-32s %s%s\n", mark, s.Name, note, s.Description)
 		}
 		return err
 	}
@@ -214,15 +218,12 @@ func selfUpdate(m mods.Manager) error {
 	if err != nil || latest == commit {
 		return err
 	}
-	// has to be looked up before the file gets replaced
-	exe, err := os.Executable()
-	if err != nil {
-		return err
-	}
 	cmd := exec.Command("bash", m.Installer(), "--update", "--root", m.Root)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stderr, os.Stderr
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("installer: %w", err)
 	}
+	// not the current file, the new version can have it somewhere else
+	exe := m.Launcher()
 	return syscall.Exec(exe, append([]string{exe}, os.Args[1:]...), append(os.Environ(), updatedEnv+"=1"))
 }

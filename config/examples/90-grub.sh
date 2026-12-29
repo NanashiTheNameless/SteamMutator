@@ -4,6 +4,7 @@
 # Description: Copy your GRUB settings to the updated system and run
 #   update-grub again.
 # Category: System
+# Architectures: x86_64
 # Requires: none
 # Conflicts: none
 # Settings: GRUB_NO_COPY_CONFIG

@@ -25,7 +25,7 @@ DANGER, REVIEW = "danger", "review"
 MARKER = "<!-- steammutator-scan -->"
 MAX_SIZE = 200_000
 EXAMPLES = "config/examples/"
-FIELDS = ("Description", "Category", "Requires", "Conflicts", "Network", "Author")
+FIELDS = ("Description", "Category", "Architectures", "Requires", "Conflicts", "Network", "Author")
 
 # line is 0 for findings about the whole file
 Finding = collections.namedtuple("Finding", "level line message")
@@ -306,7 +306,7 @@ def scan_pull_request(repo, number):
         if item["status"] == "removed":
             continue
         findings = []
-        if name.startswith(".github/") or name in ("tools/install.sh", "tools/publish.sh", "tools/package.sh", "tools/scan-scripts.py"):
+        if name.startswith(".github/") or name in ("tools/install.sh", "tools/publish.sh", "tools/package.sh", "tools/launcher.sh", "tools/scan-scripts.py"):
             findings.append(Finding(REVIEW, 0, "Affects how this project is checked, published or installed"))
         # only downloaded as data, nothing of the pull request gets checked out
         blob = api(f"repos/{repo}/git/blobs/{item['sha']}") if item.get("sha") else {"content": ""}

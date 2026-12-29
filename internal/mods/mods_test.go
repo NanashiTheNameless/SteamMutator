@@ -18,7 +18,7 @@ func write(t *testing.T, m Manager, path, content string) {
 
 func newManager(t *testing.T) Manager {
 	t.Helper()
-	m := Manager{Root: t.TempDir()}
+	m := Manager{Root: t.TempDir(), Arch: "x86_64"}
 	write(t, m, examplesDir+"/00-pacman.sh", "#!/bin/bash\n\n#\n# Prepares pacman\n# properly.\n#\n# More.\n#\nrun true\n")
 	write(t, m, examplesDir+"/50-golang.sh", "#!/bin/bash\nrun --write pacman -S go\n")
 	write(t, m, hookScript, "#!/bin/bash\n")
@@ -84,6 +84,34 @@ func TestCustomScriptIsKeptWhenDisabled(t *testing.T) {
 		if s.Enabled != enabled || !s.Custom || s.Description != "Mine" {
 			t.Fatalf("enabled=%v: %+v", enabled, s)
 		}
+	}
+}
+
+func TestArchitectures(t *testing.T) {
+	m := newManager(t)
+	if err := m.SetEnabled("50-golang.sh", true); err != nil {
+		t.Fatal(err)
+	}
+	write(t, m, examplesDir+"/60-both.sh", "# Architectures: x86_64 aarch64\n")
+	m.Arch = "aarch64"
+	if !find(t, m, "00-pacman.sh").Unsupported || find(t, m, "60-both.sh").Unsupported {
+		t.Error("wrong scripts are supported")
+	}
+	if err := m.SetEnabled("00-pacman.sh", true); err == nil {
+		t.Error("enabled an unsupported script")
+	}
+	if err := m.SetEnabled("60-both.sh", true); err != nil {
+		t.Error(err)
+	}
+	reported := false
+	for _, c := range m.Checks() {
+		reported = reported || !c.OK && c.Message == "50-golang.sh does not support aarch64 and gets skipped"
+	}
+	if !reported {
+		t.Error("enabled unsupported script not reported")
+	}
+	if err := m.SetEnabled("50-golang.sh", false); err != nil {
+		t.Errorf("unsupported scripts can not be disabled: %v", err)
 	}
 }
 

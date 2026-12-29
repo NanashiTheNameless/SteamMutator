@@ -5,6 +5,7 @@
 #   install script from GitHub.
 # Category: Apps
 # Homepage: https://decky.xyz
+# Architectures: x86_64 aarch64
 # Requires: none
 # Conflicts: none
 # Network: yes

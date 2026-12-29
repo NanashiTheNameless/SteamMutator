@@ -69,6 +69,7 @@ shows these fields, all of them are optional:
 #   on indented lines.
 # Category: Audio
 # Homepage: https://example.com
+# Architectures: x86_64 aarch64
 # Requires: 00-pacman.sh
 # Conflicts: 60-other.sh
 # Settings: MY_VARIABLE
@@ -82,6 +83,10 @@ shows these fields, all of them are optional:
 #
 ```
 
+- `Architectures` lists the processors that the script works on, named like the
+  output of `uname -m`. The interface hides scripts for others, and they are skipped
+  if they are enabled anyway. Without it, scripts only run on `x86_64`, which is what
+  the Steam Deck has.
 - `Requires` and `Conflicts` list other scripts separated by spaces, or `none`.
   You get a warning if a required script is not enabled, or a conflicting one is.
   Without `Requires`, scripts that install packages need `00-pacman.sh`.
