@@ -8,7 +8,7 @@ import (
 )
 
 func TestSettled(t *testing.T) {
-	m := Manager{Root: t.TempDir()}
+	m := Manager{Root: t.TempDir(), Arch: "x86_64"}
 	write(t, m, examplesDir+"/00-pacman.sh", "run true\n")
 	write(t, m, examplesDir+"/90-ssh.sh", "run ssh\n")
 	write(t, m, configDir+"/50-Own.sh", "run own")
@@ -58,7 +58,7 @@ func TestFingerprintMatchesHook(t *testing.T) {
 	}
 	function, _, _ = strings.Cut(function, "\n}\n")
 
-	m := Manager{Root: t.TempDir()}
+	m := Manager{Root: t.TempDir(), Arch: "x86_64"}
 	write(t, m, configDir+"/50-Own.sh", "no newline at the end")
 	write(t, m, configDir+"/50-a.sh", "run a\n")
 	write(t, m, configDir+"/60-off.sh.disabled", "run off\n")
